@@ -76,8 +76,8 @@ def submit_mirror_test(
         execution_path: A value to pass to the experimental "execution_path" option of the
             Estimator.
         client_side_noise_learner: if True and no `noise_model` is given, learn the
-            noise with the experimental client-side `NoiseLearnerV3`, which also runs on fake backends but requires
-            the optional `qiskit-noise-learning` package.
+            noise with the experimental client-side `NoiseLearnerV3`, which enables this 
+            test to be run on fake backends.
 
     Returns:
         A RuntimeJob corresopnding to the Estimator query of the benchmark.
@@ -123,8 +123,8 @@ def submit_mirror_test(
         layers = estimator.find_unique_layers(pubs)
         learner_options = NoiseLearnerV3Options(
             shots_per_randomization=64,
-            num_randomizations=50,
-            layer_pair_depths=[0, 6, 16, 32, 64],
+            num_randomizations=32,
+            layer_pair_depths=(0, 1, 2, 4, 16, 32),
         )
         learner_class = (
             ClientNoiseLearnerV3 if client_side_noise_learner else NoiseLearnerV3
