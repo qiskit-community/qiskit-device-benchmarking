@@ -161,7 +161,7 @@ class PurityRB(StandardRB):
                 self.experiment_options.full_sampling
                 or i % len(self.experiment_options.lengths) == 0
             ):
-                prev_elem, prev_seq = self._StandardRB__identity_clifford(), []
+                prev_elem, prev_seq = self._identity_clifford(), []
 
             circ = QuantumCircuit(self.num_qubits)
             for elem in seq:
@@ -169,11 +169,9 @@ class PurityRB(StandardRB):
                 circ._append(CircuitInstruction(Barrier(self.num_qubits), circ.qubits))
 
             # Compute inverse, compute only the difference from the previous shorter sequence
-            prev_elem = self._StandardRB__compose_clifford_seq(
-                prev_elem, seq[len(prev_seq) :]
-            )
+            prev_elem = self._compose_clifford_seq(prev_elem, seq[len(prev_seq) :])
             prev_seq = seq
-            inv = self._StandardRB__adjoint_clifford(prev_elem)
+            inv = self._adjoint_clifford(prev_elem)
 
             circ.append(self._to_instruction(inv, synthesis_opts), circ.qubits)
 
