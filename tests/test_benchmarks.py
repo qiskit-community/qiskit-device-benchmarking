@@ -23,6 +23,11 @@ from qiskit_device_benchmarking.clops.clops_benchmark import (
 from qiskit_device_benchmarking.bench_code.bell import CHSHExperiment
 from qiskit_device_benchmarking.mcps.mcps_benchmark import create_mcps_circuit, run_mcps_sampler
 
+from qiskit_device_benchmarking.mirror_test.mirror_test import (
+    analyze_mirror_result,
+    submit_mirror_test,
+)
+
 # from qiskit_device_benchmarking.bench_code.dynamic_circuits_rb import DynamicCircuitsRB
 # from qiskit_device_benchmarking.bench_code.mcm_rb_experiment import McmRB
 from qiskit_device_benchmarking.bench_code.mrb.mirror_qv import MirrorQuantumVolume
@@ -306,6 +311,27 @@ def test_clops_layer_orders(backend, layer_order):
 #     for circuit, obs, params in pubs:
 #         assert circuit.num_qubits == 100
 #         assert circuit.depth() == 4986
+
+
+def test_mirror_test_submit_and_analyze():
+    """Submit the mirror test to a fake backend and analyze the result."""
+    path = (0, 1, 3, 5)
+    job = submit_mirror_test(
+        FakePerth(),
+        num_gates=8,
+        num_qubits=len(path),
+        theta=0,
+        path=path,
+        client_side_noise_learner=True,
+    )
+    result = job.result()
+
+    assert len(result) == 1
+    assert result[0].data.evs.shape == (1, 1, len(path))
+
+    median_error, _, fraction_within = analyze_mirror_result(result)
+    assert 0 <= median_error < 1
+    assert 0 <= fraction_within <= 1
 
 
 def test_chsh_experiment(backend):
