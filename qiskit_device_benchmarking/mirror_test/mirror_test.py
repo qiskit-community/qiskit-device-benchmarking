@@ -8,18 +8,23 @@
 # copyright notice, and modified files need to carry a notice indicating
 # that they have been altered from the originals.
 
-from typing import Optional, List
+from typing import Iterable, Optional
 import numpy as np
 import matplotlib.pyplot as plt
 from scipy import stats
 from qiskit_ibm_runtime import (
-    EstimatorV2 as Estimator,
-    EstimatorOptions,
     IBMBackend,
+    NoiseLearnerV3,
     RuntimeJobV2 as RuntimeJob,
 )
-from qiskit_ibm_runtime.results.noise_learner import LayerError
+from qiskit_ibm_runtime.executor_estimator import Estimator
+from qiskit_ibm_runtime.executor_noise_learner import (
+    NoiseLearnerV3 as ClientNoiseLearnerV3,
+)
+from qiskit_ibm_runtime.options_models import EstimatorOptions, NoiseLearnerV3Options
+from qiskit.circuit import CircuitInstruction
 from qiskit.primitives import PrimitiveResult
+from qiskit.quantum_info import PauliLindbladMap
 
 from .mirror_pub import MirrorPubOptions
 
@@ -31,8 +36,11 @@ def submit_mirror_test(
     theta: float = 0,
     path: Optional[tuple[int, ...]] = None,
     path_strategy: str = "eplg_chain",
-    noise_model: Optional[List[LayerError]] = None,
+    noise_model: Optional[
+        Iterable[tuple[CircuitInstruction, PauliLindbladMap]]
+    ] = None,
     execution_path: Optional[str] = None,
+    client_side_noise_learner: bool = False,
 ) -> RuntimeJob:
     """
     Constructs a mirror circuit test based upon a 1D Ising model simulation. The 1D model
@@ -44,8 +52,10 @@ def submit_mirror_test(
     between the 2Q gate layers. Non-zero values of `theta` will ensure entanglement growth
     in successive time steps.
 
-    You can avoid re-learning noise models by passing in an already learned `noise_model`
-    from a prior `NoiseLearner` execution.
+    If no `noise_model` is given, the layers of the benchmark circuit are first learned with
+    a `NoiseLearnerV3` job, and this function blocks until that job completes before
+    submitting the Estimator job. You can avoid re-learning noise models by passing in an
+    already learned `noise_model` from a prior `NoiseLearnerV3` execution.
 
     Args:
         backend: the IBM backend to submit the benchmark to.
@@ -60,10 +70,14 @@ def submit_mirror_test(
             chain using the same heuristics as the vf2 layout pass in Qiskit (also known
             as "mapomatic"). A value of None will simply select an appropriate length chain
             from the longest possible chain on the device.
-        noise_model: A noise model from a prior NoiseLearner or Estimator job on the same
-            layers as used in the benchmark circuit.
+        noise_model: (layer, PauliLindbladMap) pairs from a prior NoiseLearnerV3 job on
+            the same layers as used in the benchmark circuit, e.g.
+            `list(zip(layers, learner_result.to_pauli_lindblad_maps()))`.
         execution_path: A value to pass to the experimental "execution_path" option of the
             Estimator.
+        client_side_noise_learner: if True and no `noise_model` is given, learn the
+            noise with the experimental client-side `NoiseLearnerV3`, which also runs on fake backends but requires
+            the optional `qiskit-noise-learning` package.
 
     Returns:
         A RuntimeJob corresopnding to the Estimator query of the benchmark.
@@ -97,19 +111,29 @@ def submit_mirror_test(
     options.resilience.zne.amplifier = "pea"
     options.resilience.zne.noise_factors = [1, 1.6, 1.9, 2.8]
 
-    if noise_model is not None:
-        options.resilience.layer_noise_model = noise_model
-    else:
-        options.resilience.layer_noise_learning.shots_per_randomization = 64
-        options.resilience.layer_noise_learning.num_randomizations = 50
-        options.resilience.layer_noise_learning.layer_pair_depths = [0, 6, 16, 32, 64]
-
     # experimental options
     options.experimental = {"execution": {"fast_parametric_update": True}}
     if execution_path:
         options.experimental["execution_path"] = execution_path
 
     estimator = Estimator(backend, options=options)
+
+    # PEA needs an explicitly learned noise model for each unique layer
+    if noise_model is None:
+        layers = estimator.find_unique_layers(pubs)
+        learner_options = NoiseLearnerV3Options(
+            shots_per_randomization=64,
+            num_randomizations=50,
+            layer_pair_depths=[0, 6, 16, 32, 64],
+        )
+        learner_class = (
+            ClientNoiseLearnerV3 if client_side_noise_learner else NoiseLearnerV3
+        )
+        learner = learner_class(backend, options=learner_options)
+        learner_result = learner.run(layers).result()
+        noise_model = zip(layers, learner_result.to_pauli_lindblad_maps())
+    estimator.options.resilience.layer_noise_model = noise_model
+
     return estimator.run(pubs)
 
 
