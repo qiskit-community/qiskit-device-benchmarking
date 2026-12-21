@@ -380,7 +380,7 @@ class MirrorRB(StandardRB):
         Returns:
             A list of RB circuits.
         """
-        basis_gates = self._get_basis_gates()  # pylint: disable=no-member
+        basis_gates = self._get_synthesis_options()["basis_gates"]
         circuits = []
 
         for i, seq in enumerate(sequences):

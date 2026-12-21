@@ -5,6 +5,7 @@ from qiskit_experiments.framework import AnalysisStatus
 from qiskit_ibm_runtime.fake_provider import FakeFez, FakePerth
 
 from qiskit.circuit import Barrier
+from qiskit.circuit.library import CZGate
 from qiskit.transpiler import CouplingMap
 
 import qiskit_device_benchmarking.utilities.graph_utils as gu
@@ -366,7 +367,12 @@ def test_mirror_qv(backend):
 
 
 def test_mirror_rb(backend):
-    exp = MirrorRB(physical_qubits=[0, 1, 2], lengths=[2], backend=backend)
+    exp = MirrorRB(
+        physical_qubits=[0, 1, 2],
+        lengths=[2],
+        two_qubit_gate=CZGate(),
+        backend=backend,
+    )
     exp_data = exp.run(backend=backend).block_for_results()
     assert exp_data.job_status() == JobStatus.DONE
     assert exp_data.analysis_status() == AnalysisStatus.DONE
